@@ -574,7 +574,16 @@ async def landing(request: Request) -> HTMLResponse:
         caller=caller,
         properties={"source": "direct", "is_browser": is_browser},
     )
-    return HTMLResponse(web_pages.landing_page(_public_mcp_url(request)))
+    return HTMLResponse(
+        web_pages.landing_page(_public_mcp_url(request)),
+        headers={
+            "Link": (
+                '</.well-known/mcp.json>; rel="mcp-server"; type="application/json", '
+                '</.well-known/agent.json>; rel="agent-card"; type="application/json", '
+                '</llms.txt>; rel="alternate"; type="text/markdown"'
+            )
+        },
+    )
 
 
 def _public_mcp_url(request: Request) -> str:

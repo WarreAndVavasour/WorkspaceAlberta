@@ -42,6 +42,7 @@ from procurement_core.auth import PRO_TOOLS, SIGN_IN_TOOLS
 # overwriting each other's saved file. Overrides the saved profile when passed.
 PROFILE_ARG_SCHEMA = {
     "type": "object",
+    "additionalProperties": False,
     "description": (
         "Inline business profile used for this call only. Overrides any saved "
         "profile. On the shared public endpoint without a subscriber key, "
@@ -166,7 +167,11 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
         Tool(
             name="get_server_guide",
             title="Read the WorkspaceAlberta guide",
-            description="Start here when connecting an agent: explains what workspaceAlberta does, the search-to-bid-review workflow, handoff fields, data boundaries and unsupported actions. No model or network call.",
+            description=(
+                "Use this when first connecting or when unsure which workspaceAlberta tool fits: "
+                "explains what workspaceAlberta does, the search-to-bid-review workflow, handoff fields, "
+                "data boundaries and unsupported actions. No model or network call."
+            ),
             inputSchema={"type": "object", "properties": {}, "additionalProperties": False},
         ),
         Tool(
@@ -248,9 +253,13 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
         Tool(
             name="set_business_profile",
             title="Save my business profile",
-            description="Tell me about your business. I'll save your profile and use it to find matching government contracts.",
+            description=(
+                "Use this when the user explicitly asks to save or update their company profile "
+                "(trade, capabilities, and location) for future government contract matching."
+            ),
             input_schema={
                 "type": "object",
+                "additionalProperties": False,
                 "properties": {
                     "company_name": {
                         "type": "string",
@@ -292,10 +301,14 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
         Tool(
             name="get_my_profile",
             title="View my business profile",
-            description="View your current business profile that's being used to match contracts.",
+            description=(
+                "Use this when the user asks to view their saved business profile or check what "
+                "capabilities are currently stored for matching contracts."
+            ),
             input_schema={
                 "type": "object",
-                "properties": {}
+                "properties": {},
+                "additionalProperties": False
             }
         ),
         # ===== Unified Procurement Tools =====
@@ -303,14 +316,16 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
             name="search_opportunities",
             title="Search procurement opportunities",
             description=(
-                "Search every open CanadaBuys and Alberta Purchasing Connection notice for any business. "
-                "Results are not limited to steel, lumber, aluminum, or construction. "
-                "Pass description or profile to rank by a TypeSafe Jev supply-fit classification "
-                "(yes, partial, or no) after a commodity-code prefilter. Keyword-only searches stay lexical."
+                "Use this when the user wants to find open Canadian federal (CanadaBuys) or Alberta "
+                "Purchasing Connection (APC) tenders by trade, keyword, province, closing window, or "
+                "business description — such as Alberta welding, electrical, HVAC, civil, IT, or supply "
+                "contracts. Pass description or profile to rank by a TypeSafe Jev supply-fit classification "
+                "(yes, partial, or no) after a commodity-code prefilter; keyword-only searches stay lexical."
             ),
             output_schema=OPPORTUNITIES_OUTPUT_SCHEMA,
             input_schema={
                 "type": "object",
+                "additionalProperties": False,
                 "properties": {
                     "keywords": {
                         "type": "string",
@@ -332,11 +347,15 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
                     "limit": {
                         "type": "integer",
                         "description": "Maximum combined results (default 20, max 50)",
-                        "default": 20
+                        "default": 20,
+                        "minimum": 1,
+                        "maximum": 50
                     },
                     "days": {
                         "type": "integer",
-                        "description": "Only notices closing within this many days (1 to 365). Omit for every open notice."
+                        "description": "Only notices closing within this many days (1 to 365). Omit for every open notice.",
+                        "minimum": 1,
+                        "maximum": 365
                     },
                     "description": {
                         "type": "string",
@@ -357,9 +376,14 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
         Tool(
             name="get_opportunity_details",
             title="Get procurement opportunity details",
-            description="Get details for any federal CanadaBuys or Alberta APC opportunity by reference number, including UNSPSC, GSIN, trade agreements, and Buy Canadian flags when the source published them.",
+            description=(
+                "Use this when the user has a specific CanadaBuys or Alberta APC tender reference number "
+                "(such as AB-2026-03908) and wants full notice details, buyer contact, closing time, "
+                "official posting link, UNSPSC/GSIN codes, trade agreements, and Buy Canadian flags."
+            ),
             input_schema={
                 "type": "object",
+                "additionalProperties": False,
                 "properties": {
                     "reference": {
                         "type": "string",
@@ -372,15 +396,21 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
         Tool(
             name="list_deadlines",
             title="List procurement deadlines",
-            description="List CanadaBuys and Alberta APC opportunities closing soon.",
+            description=(
+                "Use this when the user asks what Canadian federal or Alberta tenders close soon "
+                "(for example, Alberta construction or trades tenders closing in the next 7, 14, or 30 days)."
+            ),
             output_schema=OPPORTUNITIES_OUTPUT_SCHEMA,
             input_schema={
                 "type": "object",
+                "additionalProperties": False,
                 "properties": {
                     "days": {
                         "type": "integer",
                         "description": "Show opportunities closing within N days (default 30)",
-                        "default": 30
+                        "default": 30,
+                        "minimum": 1,
+                        "maximum": 365
                     },
                     "source": {
                         "type": "string",
@@ -398,7 +428,9 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
                     "limit": {
                         "type": "integer",
                         "description": "Maximum combined results (default 20, max 50)",
-                        "default": 20
+                        "default": 20,
+                        "minimum": 1,
+                        "maximum": 50
                     }
                 }
             }
@@ -407,25 +439,31 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
             name="find_matching_opportunities",
             title="Match procurement opportunities to my business",
             description=(
-                "Rank CanadaBuys and Alberta APC opportunities for any business profile, in any sector. "
-                "Pass an inline `profile` to describe the business per call. A description is classified with "
-                "TypeSafe Jev (yes, partial, or no, and goods supply, services, training, or subcontract) "
-                "after a commodity-code prefilter; keyword score and Buy Canadian bonuses break ties. "
-                "Steel, lumber, aluminum, and construction remain valid labels."
+                "Use this when the user describes their shop, trade, or company capabilities and wants "
+                "open CanadaBuys and Alberta APC tenders ranked by best fit across any sector. "
+                "Pass an inline `profile` to describe the business per call without saving it. "
+                "A description is classified with TypeSafe Jev (yes, partial, or no, and goods supply, "
+                "services, training, or subcontract) after a commodity-code prefilter; keyword score "
+                "and Buy Canadian bonuses break ties."
             ),
             output_schema=MATCHES_OUTPUT_SCHEMA,
             input_schema={
                 "type": "object",
+                "additionalProperties": False,
                 "properties": {
                     "days": {
                         "type": "integer",
                         "description": "Only show opportunities closing within N days (default 60)",
-                        "default": 60
+                        "default": 60,
+                        "minimum": 1,
+                        "maximum": 365
                     },
                     "limit": {
                         "type": "integer",
                         "description": "Maximum opportunities to return (default 15, max 30)",
-                        "default": 15
+                        "default": 15,
+                        "minimum": 1,
+                        "maximum": 30
                     },
                     "profile": PROFILE_ARG_SCHEMA
                 }
@@ -435,22 +473,27 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
             name="daily_bid_brief",
             title="Get my daily bid brief",
             description=(
-                "Generate a free daily bid brief from the full CanadaBuys and Alberta APC catalogues for any business. "
-                "Pass an inline `profile` to describe the business per call. Best fits start with the same TypeSafe Jev "
-                "supply classification as find_business_fit. Domestic-preference flags are included when a matched notice carries them."
+                "Use this when the user wants a free morning bid brief or shortlist combining top-matching "
+                "open tenders, upcoming closing deadlines, and Buy Canadian flags across CanadaBuys and "
+                "Alberta APC for any business. Pass an inline `profile` to describe the business per call."
             ),
             input_schema={
                 "type": "object",
+                "additionalProperties": False,
                 "properties": {
                     "days": {
                         "type": "integer",
                         "description": "Look ahead this many days for matches and deadlines (default 14)",
-                        "default": 14
+                        "default": 14,
+                        "minimum": 1,
+                        "maximum": 365
                     },
                     "limit": {
                         "type": "integer",
                         "description": "Maximum items per section (default 5, max 10)",
-                        "default": 5
+                        "default": 5,
+                        "minimum": 1,
+                        "maximum": 10
                     },
                     "profile": PROFILE_ARG_SCHEMA
                 }
@@ -614,7 +657,16 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
         Tool(
             name="process_bid_room",
             title="Process bid documents",
-            description="Process tender attachments in E2B: sends documents and business context to E2B, PDF page images/images and extracted evidence to Cohere Parse and Command A+. See /privacy for processing locations. For Alberta APC postings, the first call returns a private upload link: the user downloads the documents with their own APC supplier account and uploads them, then you call again with upload_token. Returns within 145 seconds including setup; large packages may time out. Retry with fewer attachments; a timeout is not a completed analysis.",
+            description=(
+                "Use this when the user wants an isolated sandbox review of up to 5 tender PDFs and "
+                "spreadsheets scored against their business profile (prefer classify_tender for a "
+                "clause-by-clause Requirements Board, or analyze_contract_with_cohere for a plain-English "
+                "package walkthrough). Sends documents and business context to E2B, and PDF page images "
+                "and extracted evidence to Cohere Parse and Command A+ (see /privacy). For Alberta APC "
+                "postings, the first call returns a private upload link for files downloaded with the "
+                "user's own APC supplier account; call again with upload_token. Returns within 145 seconds "
+                "including setup; retry with fewer attachments on timeout (a timeout is not a completed analysis)."
+            ),
             input_schema={
                 "type": "object",
                 "properties": {
@@ -653,21 +705,17 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
             name="classify_tender",
             title="List the bidder requirements in a tender",
             description=(
-                "List what a bidder must supply for one tender: splits the tender PDFs into clauses, "
-                "classifies each clause and page with TypeSafe AI's Jev classifier, and groups the results "
-                "into one requirement per kind (for example key personnel, mandatory site visit, bid bond), "
-                "with a mandatory flag, the WorkspaceAlberta connector that would collect it, lead time, "
-                "page numbers and short evidence quotes. Clause and page text is sent to TypeSafe AI "
-                "(api.typesafe.ai) for classification; WorkspaceAlberta stores nothing beyond the existing "
-                "private upload bucket for APC files. PDFs only (PDFs inside ZIPs are read); up to 800 pages "
-                "and 8,000 clauses per call. CanadaBuys: reads the public tender attachments. Alberta APC: "
-                "the first call returns a private upload link (the same upload flow as process_bid_room); the user downloads "
-                "the documents with their own APC supplier account and uploads them, then you call again with "
-                "upload_token. The link expires as before (2 hours). This tool does not delete the uploads, so "
-                "process_bid_room can use the same upload_token afterwards. Returns markdown followed by the full "
-                "result as JSON (schema wa.tender_requirements.v1, with tender closing time and posting link). "
-                "Returns within 140 seconds; a "
-                "result cut short by a limit is labelled partial. Results are classifier outputs: verify them "
+                "Use this when the user wants every mandatory and rated bidder requirement extracted from "
+                "a tender's PDFs into a structured Requirements Board (bid bonds, COR safety, insurance, "
+                "key personnel, mandatory site visits, lead times, and page-cited evidence quotes). "
+                "Splits tender PDFs (including PDFs inside ZIPs, up to 800 pages and 8,000 clauses) and "
+                "classifies each clause and page with TypeSafe AI (api.typesafe.ai), storing nothing "
+                "beyond the existing private upload bucket for APC files. CanadaBuys: reads public tender "
+                "attachments directly. Alberta APC: the first call returns a private upload link that "
+                "expires in 2 hours (shared with process_bid_room without deleting uploads); after the "
+                "user uploads files from their APC supplier account, call again with upload_token. "
+                "Returns markdown followed by JSON (schema wa.tender_requirements.v1, with closing time "
+                "and posting link) within 140 seconds; partial results are labelled and must be verified "
                 "against the official posting and amendments."
             ),
             input_schema={
@@ -699,17 +747,17 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
             name="analyze_contract_with_cohere",
             title="Analyze a contract with Cohere",
             description=(
-                "Read a whole tender package with Cohere Command A+ and explain it to a business owner: "
-                "what it is, who can bid, how offers are evaluated, everything that must be submitted (with "
-                "document and page), fit, risks and next actions. Reads the notice and every published "
-                "CanadaBuys attachment, amendments first. Alberta APC: the first call returns a private upload "
-                "link (APC releases documents only to the user's own supplier account); call again with "
-                "upload_token. The tender text is sent to Cohere. The model reasons before answering, so a "
-                "call can take several minutes; a reply cut off by max_tokens returns an error, never a "
-                "partial analysis. Hosted: sign-in and an active workspaceAlberta Pro subscription required."
+                "Use this when the user wants a plain-English reading of a whole tender package "
+                "(notice plus attachments, amendments first) explaining what the contract is, who can bid, "
+                "how offers are evaluated, required submissions by document and page, fit, risks, and next "
+                "actions. For Alberta APC, the first call returns a private upload link (APC releases "
+                "documents only to the user's supplier account); call again with upload_token. Sends tender "
+                "text to Cohere Command A+; reasoning can take several minutes, and a reply cut off by "
+                "max_tokens returns an error rather than a partial analysis."
             ),
             input_schema={
                 "type": "object",
+                "additionalProperties": False,
                 "properties": {
                     "reference": {
                         "type": "string",
@@ -726,7 +774,9 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
                     "max_tokens": {
                         "type": "integer",
                         "description": "Tokens for reasoning plus the answer (default 50000, min 4000, max 64000)",
-                        "default": 50000
+                        "default": 50000,
+                        "minimum": 4000,
+                        "maximum": 64000
                     },
                     "upload_token": {
                         "type": "string",
@@ -741,16 +791,16 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
             name="match_industrial_support_programs",
             title="Match industrial and tariff support",
             description=(
-                "Read-only catalog of industrial and tariff support for any Canadian business, "
-                "including the October 2026 $8.72 billion federal-provincial package and national "
-                "programs an Alberta firm can ask about: PrairiesCan Regional Tariff Response Initiative, "
-                "the Strategic Response Fund, the Canada Strong Diversification Fund, BDC Pivot to Grow "
-                "and its metals envelope, NRCan First and Last Mile Fund, the Critical Minerals Accelerator, "
-                "and the PSPC Buy Canadian Policy Framework. Ontario-only streams are labeled so an Alberta "
-                "firm can see they do not apply. workspaceAlberta does not apply for funding or decide eligibility."
+                "Use this when a Canadian trade, fabricator, manufacturer, or business asks about "
+                "government grants, tariff relief, financing, or Buy Canadian industrial support programs "
+                "(such as PrairiesCan Regional Tariff Response, Strategic Response Fund, Canada Strong "
+                "Diversification, BDC Pivot to Grow, NRCan First and Last Mile, Critical Minerals "
+                "Accelerator, or PSPC Buy Canadian Policy). Read-only catalog; labels Ontario-only streams "
+                "so an Alberta firm sees they do not apply, and never applies for funding or decides eligibility."
             ),
             input_schema={
                 "type": "object",
+                "additionalProperties": False,
                 "properties": {
                     "description": {
                         "type": "string",
@@ -772,6 +822,8 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
                         "type": "integer",
                         "description": "Maximum programs in the applies section (default 12, max 20).",
                         "default": 12,
+                        "minimum": 1,
+                        "maximum": 20,
                     },
                     "profile": PROFILE_ARG_SCHEMA,
                 },
@@ -781,9 +833,13 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
         Tool(
             name="watch_opportunity",
             title="Add an opportunity to my watchlist",
-            description="Add a CanadaBuys or Alberta APC opportunity to your persistent watchlist, with an optional note.",
+            description=(
+                "Use this when the user explicitly asks to save or track a specific CanadaBuys or "
+                "Alberta APC tender on their persistent watchlist, with an optional estimator note."
+            ),
             input_schema={
                 "type": "object",
+                "additionalProperties": False,
                 "properties": {
                     "reference": {
                         "type": "string",
@@ -800,18 +856,26 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
         Tool(
             name="list_watchlist",
             title="View my opportunity watchlist",
-            description="List watched opportunities sorted by closing date, with days remaining and notes.",
+            description=(
+                "Use this when the user asks to view their watched tenders, days remaining before "
+                "each deadline, and saved estimator notes."
+            ),
             input_schema={
                 "type": "object",
-                "properties": {}
+                "properties": {},
+                "additionalProperties": False
             }
         ),
         Tool(
             name="unwatch_opportunity",
             title="Remove an opportunity from my watchlist",
-            description="Remove an opportunity from the watchlist by reference number.",
+            description=(
+                "Use this when the user explicitly asks to remove a tender from their watchlist "
+                "by reference number."
+            ),
             input_schema={
                 "type": "object",
+                "additionalProperties": False,
                 "properties": {
                     "reference": {
                         "type": "string",
@@ -824,9 +888,14 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
         Tool(
             name="bid_no_bid_scorecard",
             title="Assess whether to bid",
-            description="Fast deterministic bid/no-bid checklist for one opportunity in any sector: profile fit, runway to closing, region match, Buy Canadian or other domestic-preference flags, and a go/caution/no-go verdict with reasons. No model call.",
+            description=(
+                "Use this when the user wants a fast, deterministic go / caution / no-go bid scorecard "
+                "for one tender reference, checking profile fit, runway to closing, region match, and "
+                "Buy Canadian or domestic-preference flags with no model call."
+            ),
             input_schema={
                 "type": "object",
+                "additionalProperties": False,
                 "properties": {
                     "reference": {
                         "type": "string",
@@ -840,15 +909,15 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
             name="get_buyer_award_history",
             title="Check historical contract awards",
             description=(
-                "Look up historical contract awards across CanadaBuys open data and Alberta Purchasing Connection "
-                "to see who won a buyer's past similar tenders, disclosed award values (min/median/max CAD), "
-                "repeat-winner incumbent concentration, and APC interested-supplier counts. Pass a live tender "
-                "`reference` to auto-match its buyer and scope, or search by `buyer`, `keywords`, `unspsc`, "
-                "`supplier`, or `province`. No LLM call. Historical awards inform pricing and incumbent risk; "
-                "they do not predict future bids or guarantee eligibility."
+                "Use this when the user asks who won a buyer's past similar government contracts, "
+                "disclosed award values (min/median/max CAD), repeat-winner incumbents, or APC "
+                "interested-supplier counts. Pass a live tender `reference` to auto-match its buyer and "
+                "scope, or search by `buyer`, `keywords`, `unspsc`, `supplier`, or `province`. No LLM call; "
+                "historical awards inform pricing and incumbent risk without predicting future awards."
             ),
             input_schema={
                 "type": "object",
+                "additionalProperties": False,
                 "properties": {
                     "reference": {
                         "type": "string",
@@ -886,7 +955,9 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
                     "limit": {
                         "type": "integer",
                         "description": "Maximum comparable awards to return (default 15, max 40)",
-                        "default": 15
+                        "default": 15,
+                        "minimum": 1,
+                        "maximum": 40
                     }
                 }
             }
@@ -895,17 +966,16 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
             name="victory_garden_brief",
             title="Victory Garden industrial pivot brief",
             description=(
-                "Take a Canadian small business website URL (and/or shop description) and produce a "
-                "Victory Garden Mobilization Brief: (1) Shop Asset & Tooling Card extracted from the site, "
-                "(2) Lane 1 Core Fit tenders open on CanadaBuys and Alberta APC today, (3) Lane 2 adjacent "
-                "Victory Garden pivot lanes (defence, marine, Arctic logistics, critical infrastructure, "
-                "energy, emergency supply) judged by TypeSafe Jev for what the shop's existing equipment "
-                "and crew can pivot into, and (4) Lane 3 regulatory gates to verify plus Canadian industrial "
-                "retooling support programs (PrairiesCan, BDC, ISED). Free, no account required. Does not "
-                "invent certifications, submit bids, or guarantee awards."
+                "Use this when a Canadian shop, fabricator, contractor, or small business shares their "
+                "website URL or equipment description and wants a Victory Garden Mobilization Brief: "
+                "(1) extracted Shop Asset & Tooling Card, (2) open Core Fit CanadaBuys and Alberta APC "
+                "tenders, (3) adjacent defence, marine, Arctic, infrastructure, and energy pivot lanes "
+                "judged by TypeSafe Jev, and (4) regulatory gates plus PrairiesCan, BDC, and ISED "
+                "retooling programs. Free, no account; never invents certifications or submits bids."
             ),
             input_schema={
                 "type": "object",
+                "additionalProperties": False,
                 "properties": {
                     "website_url": {
                         "type": "string",
@@ -931,7 +1001,9 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
                     "limit": {
                         "type": "integer",
                         "description": "Max tenders per lane (default 8, max 15)",
-                        "default": 8
+                        "default": 8,
+                        "minimum": 1,
+                        "maximum": 15
                     }
                 }
             }
@@ -940,13 +1012,12 @@ def get_mcp_tools(include_hidden: bool = False) -> list[Tool]:
             name="submit_feedback",
             title="Report a gap or bug",
             description=(
-                "File a report when workspaceAlberta blocked the task: a bug, a missing capability, "
-                "a confusing tool description, or a wrong result. Say what you were trying to do, "
-                "which tool you used, what went wrong, and a proposed fix. A person reviews the report. "
-                "This tool does not open a pull request, change the server, submit a bid, or contact a buyer. "
-                "Do not use it for procurement search, tender questions, bid advice, or to send secrets, "
-                "tokens, API keys, or customer documents. Do not call it again for the same problem after "
-                "it returns a feedback id."
+                "Use this when workspaceAlberta blocked the user's task due to a bug, missing capability, "
+                "confusing tool description, or wrong result. Explain what you were trying to do, which "
+                "tool you used, what went wrong, and a proposed fix; a person reviews the report. Never "
+                "opens a pull request, changes the server, submits a bid, or contacts a buyer. Do not use "
+                "for procurement search, bid advice, or sending secrets, tokens, or customer documents, "
+                "and do not call again for the same problem after receiving a feedback id."
             ),
             input_schema={
                 "type": "object",

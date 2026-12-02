@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.warreandvavasour/workspacealberta",
   "title": "workspaceAlberta",
-  "description": "Search every CanadaBuys and Alberta Purchasing Connection tender. Free briefs; Pro bid-room tools.",
+  "description": "Finds and reviews CanadaBuys and Alberta APC government tenders for Canadian trades and businesses.",
   "repository": {
     "url": "https://github.com/WarreAndVavasour/WorkspaceAlberta",
     "source": "github"

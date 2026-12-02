@@ -22,6 +22,9 @@ REPO_URL = "https://github.com/WarreAndVavasour/WorkspaceAlberta"
 ICON_LINKS = (
     '<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/icon.svg" type="image/svg+xml">'
     '<link rel="apple-touch-icon" href="/apple-touch-icon.png">'
+    '<link rel="alternate" type="text/markdown" href="/llms.txt" title="AI &amp; agent instructions">'
+    '<link rel="alternate" type="application/json" href="/.well-known/mcp.json" title="MCP server discovery">'
+    '<link rel="alternate" type="application/json" href="/.well-known/agent.json" title="A2A agent card">'
 )
 
 STYLE = """

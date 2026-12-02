@@ -129,6 +129,10 @@ class ProcurementHttpAppTest(unittest.TestCase):
         self.assertIn("text/html", landing.headers["content-type"])
         self.assertIn("/mcp", landing.text)
         self.assertIn("mcpServers", landing.text)
+        self.assertIn('/.well-known/mcp.json', landing.text)
+        self.assertIn('/.well-known/agent.json', landing.text)
+        self.assertIn('/llms.txt', landing.text)
+        self.assertIn('rel="mcp-server"', landing.headers.get("link", ""))
 
     def test_extended_card_still_validates_legacy_keys(self) -> None:
         with patch("server_http.validate_key", return_value={"status": "active"}) as validate:
@@ -215,11 +219,14 @@ class ProcurementHttpAppTest(unittest.TestCase):
         self.assertIn("authorization_code", as_meta.json()["grant_types_supported"])
         self.assertEqual(as_meta.json()["code_challenge_methods_supported"], ["S256"])
 
-        # MCP discovery mirrors the official registry entry.
+        # MCP discovery mirrors the official registry entry and obeys 100-char limit.
         mcp_meta = self.client.get("/.well-known/mcp.json")
         self.assertEqual(mcp_meta.status_code, 200)
         self.assertEqual(mcp_meta.json()["name"], "com.warreandvavasour/workspacealberta")
         self.assertTrue(mcp_meta.json()["remotes"][0]["url"].endswith("/mcp"))
+        server_json = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
+        self.assertEqual(mcp_meta.json()["description"], server_json["description"])
+        self.assertLessEqual(len(server_json["description"]), 100)
 
 
 class InlineProfileTest(unittest.TestCase):

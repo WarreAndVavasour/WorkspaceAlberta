@@ -237,6 +237,9 @@ class CallerContextTest(unittest.TestCase):
         cases = {
             ("Mozilla/5.0 (Macintosh) Safari/605", ""): "browser",
             ("Mozilla/5.0 (compatible; Googlebot/2.1)", ""): "bot",
+            ("mcp-geo-measurement/1.0 (academic network measurement)", "mcp-geo-measurement"): "bot",
+            ("SentinelOracle/0.1 (+https://glimind.com/opt-out)", "glimind-probe"): "bot",
+            ("node", "AgentsJunction health checker"): "bot",
             ("python-httpx/0.28", "openai-mcp"): "chatgpt",
             ("node", "Visual Studio Code"): "vscode",
             ("node", "claude-ai"): "claude",
@@ -251,10 +254,17 @@ class CallerContextTest(unittest.TestCase):
 
     def test_internal_by_client_name_user_agent_or_env(self) -> None:
         self.assertTrue(telemetry.is_internal("wv-harness", ""))
+        self.assertTrue(telemetry.is_internal("warreandvavasour-site-tenders", "node"))
+        self.assertTrue(telemetry.is_internal("dsh-mcp-client", "node"))
+        self.assertTrue(telemetry.is_internal("public-onboarding-check", ""))
         self.assertTrue(telemetry.is_internal("", "WorkspaceAlberta-Acceptance/1.0"))
         self.assertFalse(telemetry.is_internal("claude-code", "node"))
         with mock.patch.dict(os.environ, {"WA_INTERNAL_CLIENTS": "seo-dashboard"}):
             self.assertTrue(telemetry.is_internal("seo-dashboard", ""))
+        with mock.patch.dict(os.environ, {"WA_INTERNAL_IPS": "2604:3d09:237f:78b0::/64, 198.51.100.10"}):
+            self.assertTrue(telemetry.is_internal("", "Mozilla/5.0", "2604:3d09:237f:78b0::2dd6"))
+            self.assertTrue(telemetry.is_internal("", "Mozilla/5.0", "198.51.100.10"))
+            self.assertFalse(telemetry.is_internal("", "Mozilla/5.0", "8.8.8.8"))
 
 
 class DistinctIdTest(unittest.TestCase):

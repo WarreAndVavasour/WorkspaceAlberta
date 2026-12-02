@@ -355,11 +355,9 @@ def build_agent_card(base: str, *, version: str, tools: Iterable[Any]) -> dict[s
     return {
         "name": "WorkspaceAlberta Procurement",
         "description": (
-            "Canadian government contracts & AI-for-trades procurement intelligence over MCP and REST: "
-            "search every open CanadaBuys federal and Alberta Purchasing Connection (APC) tender, "
-            "rank opportunities for trades, contractors, fabricators, and SMBs, inspect historical "
-            "contract awards and repeat incumbents, score bid/no-bid fit, and turn RFP PDFs into "
-            "lead-time Requirements Boards. Free public search + 2 free tender reviews on sign-in."
+            "Helps Canadian trades, contractors, and businesses find, score, and review open "
+            "CanadaBuys and Alberta Purchasing Connection government contracts, past award history, "
+            "and RFP Requirements Boards."
         ),
         "url": f"{base}/mcp",
         "provider": {"organization": "Warre & Vavasour Ltd", "url": COMPANY_URL},
@@ -413,8 +411,7 @@ def build_mcp_well_known(base: str, *, version: str) -> dict[str, Any]:
         "name": MCP_REGISTRY_NAME,
         "title": "workspaceAlberta",
         "description": (
-            "Search every CanadaBuys and Alberta Purchasing Connection tender. "
-            "Free briefs, watchlists & 2 tender reviews; Bid Packs & Pro bid-room tools."
+            "Finds and reviews CanadaBuys and Alberta APC government tenders for Canadian trades and businesses."
         ),
         "version": version,
         "websiteUrl": f"{WEBSITE_URL}?utm_source=well-known&utm_medium=discovery&utm_campaign=workspacealberta",
@@ -451,10 +448,9 @@ def build_mcp_server_card(base: str, *, version: str, tools: Iterable[Any]) -> d
             "title": "workspaceAlberta — Canadian Government Contracts & AI for Trades",
             "version": version,
             "description": (
-                "Remote Streamable HTTP MCP server for Canadian public procurement "
-                "(CanadaBuys federal + Alberta Purchasing Connection). Built for trades, "
-                "contractors, fabricators, and estimators: unified tender search, historical "
-                "contract awards, bid/no-bid scorecards, and interactive RFP Requirements Boards."
+                "Helps Canadian trades, contractors, fabricators, and businesses find, score, "
+                "and review open CanadaBuys and Alberta Purchasing Connection government tenders, "
+                "past contract awards, and RFP Requirements Boards."
             ),
             "homepage": WEBSITE_URL,
             "repository": REPO_URL,

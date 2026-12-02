@@ -57,6 +57,15 @@ class AgentContractTest(unittest.IsolatedAsyncioTestCase):
         for tool in tools.values():
             self.assertTrue(tool.title)
             self.assertEqual(tool.annotations.title, tool.title)
+            self.assertTrue(
+                (tool.description or "").startswith("Use this when "),
+                f"{tool.name} description should start with 'Use this when ': {tool.description!r}",
+            )
+            self.assertIs(
+                tool.input_schema.get("additionalProperties"),
+                False,
+                f"{tool.name} schema should set additionalProperties=False",
+            )
         self.assertTrue(tools["search_opportunities"].annotations.read_only_hint)
         for name in ("set_business_profile", "watch_opportunity", "unwatch_opportunity"):
             self.assertFalse(tools[name].annotations.read_only_hint)

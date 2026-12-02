@@ -450,7 +450,7 @@ CLOUDFLARE_NETWORKS = tuple(ipaddress.ip_network(net) for net in (
     "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32",
 ))
 
-# Our own scripts and harnesses (client name or user-agent prefix, lowercase).
+# Our own scripts, site builders, and local harnesses (client name or user-agent prefix, lowercase).
 INTERNAL_CLIENTS = (
     "wv-harness",
     "workspacealberta-acceptance",
@@ -459,6 +459,10 @@ INTERNAL_CLIENTS = (
     "workspacealberta-demo",
     "oauth-readiness",
     "wa-demo",
+    "warreandvavasour-site-tenders",
+    "warreandvavasour-webmcp",
+    "dsh-mcp-client",
+    "public-onboarding-check",
 )
 
 # Stripe webhooks are server-to-server: the caller is Stripe, not a client.
@@ -611,6 +615,9 @@ def ua_family(user_agent: str | None, client_name: str | None = None) -> str:
     text = f"{client_name or ''} {user_agent or ''}".lower()
     if any(token in text for token in (
         "bot", "crawler", "spider", "slurp", "scanner", "facebookexternalhit", "headlesschrome",
+        "-probe", "prober", "probe/", "health-check", "health checker", "liveness",
+        "indexer", "directory-check", "toolquorum-observer", "mcp-geo-measurement",
+        "sentineloracle", "mcplantern-check",
     )):
         return "bot"
     if "claude" in text or "anthropic" in text:
@@ -631,12 +638,39 @@ def _internal_names() -> tuple[str, ...]:
     return INTERNAL_CLIENTS + tuple(n.strip().lower() for n in extra.split(",") if n.strip())
 
 
-def is_internal(client_name: str | None, user_agent: str | None) -> bool:
-    """True for our own harness and scripts, by client name or user agent."""
+def _internal_networks() -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    raw = os.environ.get("WA_INTERNAL_IPS", "")
+    if not raw.strip():
+        return ()
+    nets: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
+    for part in raw.split(","):
+        item = part.strip()
+        if not item:
+            continue
+        try:
+            nets.append(ipaddress.ip_network(item, strict=False))
+        except ValueError:
+            continue
+    return tuple(nets)
+
+
+def is_internal(
+    client_name: str | None,
+    user_agent: str | None,
+    ip: str | None = None,
+) -> bool:
+    """True for our own harness, site scripts, or configured operator IPs."""
     names = _internal_names()
     name = (client_name or "").strip().lower()
     agent = (user_agent or "").strip().lower()
-    return any(name == n or name.startswith(n + "/") or agent.startswith(n) for n in names)
+    if any(name == n or name.startswith(n + "/") or agent.startswith(n) for n in names):
+        return True
+    parsed_ip = _parse_ip(ip)
+    if parsed_ip is not None:
+        nets = _internal_networks()
+        if any(parsed_ip in net for net in nets if parsed_ip.version == net.version):
+            return True
+    return False
 
 
 def caller_context(
@@ -684,7 +718,7 @@ def caller_context(
         "mcp_session_id_hash": session_hash(session_id) if transport == "mcp" else "",
         "user_agent": user_agent,
         "ua_family": ua_family(user_agent, "" if name == "rest" else name),
-        "is_internal": is_internal(name, user_agent),
+        "is_internal": is_internal(name, user_agent, ip),
         "ip": ip,
         "ip_source": ip_source,
     }

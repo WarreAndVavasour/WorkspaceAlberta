@@ -36,10 +36,10 @@ LOCAL_BID_ROOM_TOOL = Tool(
     name="process_local_bid_room",
     title="Process downloaded APC documents",
     description=(
-        "Review APC tender documents already downloaded to this machine by the APC connector "
-        "(saved under WA_APC_HOME/opportunities/<reference>/). Re-verifies each file's SHA-256 "
-        "against the download receipt, uploads verified files to a fresh E2B sandbox, and runs "
-        "the same extraction, coverage checks and Cohere Command A+ review as process_bid_room. "
+        "Use this when the user wants to review Alberta APC tender documents already downloaded to this "
+        "machine by the APC connector (saved under WA_APC_HOME/opportunities/<reference>/). Re-verifies "
+        "each file's SHA-256 against the download receipt, uploads verified files to a fresh E2B sandbox, "
+        "and runs the same extraction, coverage checks and Cohere Command A+ review as process_bid_room. "
         "Sends the documents to E2B and their contents to Cohere; confirm the posting's terms "
         "allow that. Never signs in to APC or downloads anything. An incomplete download or "
         "partial coverage is not a complete RFP review."
