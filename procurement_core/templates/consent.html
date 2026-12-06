@@ -12,7 +12,11 @@
     <li>Read and update your opportunity watchlist</li>
   </ul>
 </section>
-<p class="subscription-note">Signing in does not start a subscription or charge you. Pro tools require an active subscription for this email.</p>
+<div class="say consent-starter">
+  <p>Once back in <strong>$client_name</strong>, click to copy and ask right away:</p>
+  <code class="starter-prompt">Find open Alberta and federal government contracts matching my business closing in the next 30 days.</code>
+</div>
+<p class="subscription-note">Signing in is free, never starts a subscription, and includes 2 free tender Requirements Boards or Bid Rooms, a 5-tender watchlist, and bid/no-bid scorecards.</p>
 <form method="post" action="/authorize/consent" class="decision-form">
   <input type="hidden" name="consent_id" value="$consent_id">
   <button type="submit" name="decision" value="approve" class="primary-button">Allow access</button>

@@ -198,6 +198,8 @@ h1 { font: 44px/1.06 var(--serif); font-weight: 400; letter-spacing: -1.6px; mar
 .expected li.zip .st { color: var(--gold-deep); }
 .expected .count, .expected .none { font-size: 11px; color: var(--muted); margin: 10px 0 0; }
 .say { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; margin: 24px 0 0; padding: 14px 16px; border-left: 2px solid var(--gold); background: #f1ecdf; }
+.say.consent-starter { margin: 18px 0 0; padding: 12px 14px; }
+.starter-prompt { grid-column: 1 / -1; display: block; font: italic 14.5px/1.4 var(--serif); color: var(--ink); background: transparent; padding: 0; cursor: copy; -webkit-user-select: all; user-select: all; overflow-wrap: anywhere; }
 .say p { grid-column: 1 / -1; margin: 0; font-size: 11px; color: var(--muted); }
 .say q { font: italic 17px/1.35 var(--serif); letter-spacing: -.2px; overflow-wrap: anywhere; }
 .say .secondary-button { min-height: 36px; padding: 6px 16px; border-radius: 2px; font-size: 12px; font-weight: 600; cursor: pointer; }

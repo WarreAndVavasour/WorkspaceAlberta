@@ -240,6 +240,11 @@ class CallerContextTest(unittest.TestCase):
             ("mcp-geo-measurement/1.0 (academic network measurement)", "mcp-geo-measurement"): "bot",
             ("SentinelOracle/0.1 (+https://glimind.com/opt-out)", "glimind-probe"): "bot",
             ("node", "AgentsJunction health checker"): "bot",
+            ("logicpacks-outcomes/1.0", "logicpacks-outcomes"): "bot",
+            ("KitScout-LiveCheck/0.1 (+https://kitscout.dev)", "kitscout-live-check"): "bot",
+            ("mcp-index/0.1 (+https://github.com/0xQuez/mcp-index)", ""): "bot",
+            ("MCP-Check/0.1", ""): "bot",
+            ("BoomBoomBridge-MCP-Directory/0.1", ""): "bot",
             ("python-httpx/0.28", "openai-mcp"): "chatgpt",
             ("node", "Visual Studio Code"): "vscode",
             ("node", "claude-ai"): "claude",
@@ -274,6 +279,16 @@ class DistinctIdTest(unittest.TestCase):
         self.assertEqual(telemetry.distinct_id_for(None, session), f"anon:{session['mcp_session_id_hash']}")
         self.assertEqual(telemetry.distinct_id_for(None, None), "anonymous")
         self.assertEqual(telemetry.distinct_id_for(None, telemetry.caller_context({}, transport="rest")), "anonymous")
+        self.assertEqual(telemetry.distinct_id_for(None, telemetry.caller_context({}, transport="web")), "anonymous")
+        web_a = telemetry.caller_context(
+            {"x-forwarded-for": "8.8.4.4", "user-agent": "Mozilla/5.0 Safari/605"}, transport="web"
+        )
+        web_b = telemetry.caller_context(
+            {"x-forwarded-for": "8.8.8.8", "user-agent": "Mozilla/5.0 Firefox/140"}, transport="web"
+        )
+        self.assertTrue(telemetry.distinct_id_for(None, web_a).startswith("web:"))
+        self.assertNotEqual(telemetry.distinct_id_for(None, web_a), telemetry.distinct_id_for(None, web_b))
+        self.assertNotIn("8.8.4.4", telemetry.distinct_id_for(None, web_a))
         self.assertEqual(telemetry.distinct_id_for({"key_hash": "b" * 64}, session), "sub_" + "b" * 16)
         self.assertEqual(telemetry.distinct_id_for({"user_id": "acct_123"}, session), "user_acct_123")
 
@@ -470,7 +485,9 @@ class HttpCallerTest(unittest.TestCase):
         cloud_logs = [json.loads(line) for line in buf.getvalue().splitlines() if line.startswith("{")]
         self.assertTrue(any(entry.get("event") == "mcp_feedback" for entry in cloud_logs))
 
-    def test_errors_and_unknown_tools_record_failures_and_exceptions(self) -> None:
+    def test_errors_and_unknown_tools_record_failures_and_filter_noisy_exceptions(self) -> None:
+        # Unknown-tool and validation mistakes record $mcp_tool_call failure diagnostics
+        # without polluting PostHog Error Tracking ($exception).
         unknown = self._rpc({
             "jsonrpc": "2.0",
             "id": 20,
@@ -480,12 +497,25 @@ class HttpCallerTest(unittest.TestCase):
         self.assertEqual(unknown.status_code, 200)
         self.assertTrue(unknown.json()["result"]["isError"])
         (call_ev,) = [p for p in self.payloads if p["event"] == "$mcp_tool_call"]
-        (exc_ev,) = [p for p in self.payloads if p["event"] == "$exception"]
+        self.assertEqual([p for p in self.payloads if p["event"] == "$exception"], [])
         self.assertTrue(call_ev["properties"]["$mcp_is_error"])
         self.assertEqual(call_ev["properties"]["$mcp_error_type"], "unknown_tool")
         self.assertIn("Unknown tool", call_ev["properties"]["$mcp_error_message"])
-        self.assertEqual(exc_ev["properties"]["$mcp_tool_name"], "nonexistent_probe_tool")
 
+        self.payloads.clear()
+        invalid = self._rpc({
+            "jsonrpc": "2.0",
+            "id": 22,
+            "method": "tools/call",
+            "params": {"name": "get_opportunity_details", "arguments": {}},
+        })
+        self.assertEqual(invalid.status_code, 200)
+        self.assertTrue(invalid.json()["result"]["isError"])
+        (val_ev,) = [p for p in self.payloads if p["event"] == "$mcp_tool_call"]
+        self.assertEqual(val_ev["properties"]["$mcp_error_type"], "validation")
+        self.assertEqual([p for p in self.payloads if p["event"] == "$exception"], [])
+
+        # Real server/configuration failures from non-bot callers DO emit $exception.
         self.payloads.clear()
         with mock.patch.dict(os.environ, {"TYPESAFE_API_KEY": ""}), mock.patch(
             "server_http.check_tool_access", return_value={"user_id": "acct_999", "plan": "pro", "pro_active": True}
@@ -505,6 +535,25 @@ class HttpCallerTest(unittest.TestCase):
         self.assertEqual(fail_ev["properties"]["reference"], "AB-2026-06584")
         self.assertIn("not configured", fail_ev["properties"]["$mcp_error_message"])
         self.assertEqual(fail_exc["properties"]["$mcp_tool_name"], "classify_tender")
+
+        # The same server failure triggered by a scanner bot does NOT emit $exception.
+        self.payloads.clear()
+        with mock.patch.dict(os.environ, {"TYPESAFE_API_KEY": ""}), mock.patch(
+            "server_http.check_tool_access", return_value={"user_id": "acct_999", "plan": "pro", "pro_active": True}
+        ):
+            bot_fail = self.client.post(
+                "/mcp",
+                headers={"Accept": "application/json", "User-Agent": "BrickBlueBot/0.1-probe"},
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 23,
+                    "method": "tools/call",
+                    "params": {"name": "classify_tender", "arguments": {"reference": "AB-2026-06584"}},
+                },
+            )
+        self.assertEqual(bot_fail.status_code, 200)
+        self.assertEqual(len([p for p in self.payloads if p["event"] == "$mcp_tool_call"]), 1)
+        self.assertEqual([p for p in self.payloads if p["event"] == "$exception"], [])
 
     def test_gate_denials_and_submit_feedback_mirror_into_posthog_mcp(self) -> None:
         from procurement_core.auth import GateError
@@ -587,12 +636,43 @@ class HttpCallerTest(unittest.TestCase):
         self.client.get("/", headers={"User-Agent": "claude-code/2.1.0"})
         browser, client = self.payloads
         self.assertEqual(browser["event"], "landing_page_viewed")
+        self.assertTrue(browser["distinct_id"].startswith("web:"))
         self.assertTrue(browser["properties"]["is_browser"])
         self.assertEqual(browser["properties"]["ua_family"], "browser")
+        self.assertEqual(browser["properties"]["$lib"], "web")
+        self.assertEqual(browser["properties"]["$raw_user_agent"], "Mozilla/5.0 (Windows NT 10.0) Chrome/141")
         self.assertEqual(client["event"], "endpoint_root_hit")
+        self.assertTrue(client["distinct_id"].startswith("web:"))
+        self.assertNotEqual(browser["distinct_id"], client["distinct_id"])
         self.assertFalse(client["properties"]["is_browser"])
         self.assertEqual(client["properties"]["ua_family"], "claude")
         self.assertEqual(client["properties"]["user_agent"], "claude-code/2.1.0")
+
+    def test_mcp_starter_prompts_list_and_render(self) -> None:
+        listed = self._rpc({"jsonrpc": "2.0", "id": 40, "method": "prompts/list"})
+        self.assertEqual(listed.status_code, 200)
+        prompts = {p["name"]: p for p in listed.json()["result"]["prompts"]}
+        self.assertIn("find-contracts-for-my-business", prompts)
+        self.assertIn("morning-bid-brief", prompts)
+        self.assertIn("review-tender-requirements", prompts)
+        self.assertIn("victory-garden-pivot-audit", prompts)
+
+        rendered = self._rpc({
+            "jsonrpc": "2.0",
+            "id": 41,
+            "method": "prompts/get",
+            "params": {
+                "name": "find-contracts-for-my-business",
+                "arguments": {"business_description": "CWB structural steel", "location": "Red Deer, AB"},
+            },
+        })
+        self.assertEqual(rendered.status_code, 200)
+        msg = rendered.json()["result"]["messages"][0]
+        self.assertEqual(msg["role"], "user")
+        self.assertIn("CWB structural steel", msg["content"]["text"])
+        (prompt_ev,) = [p for p in self.payloads if p["event"] == "mcp_prompt_selected"]
+        self.assertEqual(prompt_ev["properties"]["prompt_name"], "find-contracts-for-my-business")
+        self.assertNotIn("CWB structural steel", json.dumps(prompt_ev))
 
 
 if __name__ == "__main__":

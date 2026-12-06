@@ -52,7 +52,16 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Red
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from mcp.server import Server, ServerRequestContext
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
-from mcp.types import CallToolRequestParams, CallToolResult, ListToolsResult, TextContent, Tool
+from mcp.types import (
+    CallToolRequestParams,
+    CallToolResult,
+    GetPromptRequestParams,
+    GetPromptResult,
+    ListPromptsResult,
+    ListToolsResult,
+    TextContent,
+    Tool,
+)
 from mcp_types import CLIENT_INFO_META_KEY
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -102,6 +111,7 @@ from procurement_core.service import (  # noqa: E402
 )
 from mcp_tools import get_mcp_tools  # noqa: E402
 from procurement_core.agent_contract import SERVER_INSTRUCTIONS, workflow_contract  # noqa: E402
+from procurement_core.mcp_prompts import get_mcp_prompt, list_mcp_prompts  # noqa: E402
 
 def _mcp_authorization_header(ctx: ServerRequestContext) -> str | None:
     """Read the Authorization header from the current MCP request context."""
@@ -159,6 +169,31 @@ async def handle_list_tools(ctx: ServerRequestContext, params) -> ListToolsResul
     """List available procurement MCP tools."""
     from procurement_core.openai_support import OpenAIListToolsResult
     return OpenAIListToolsResult(tools=get_mcp_tools())
+
+
+async def handle_list_prompts(ctx: ServerRequestContext, params) -> ListPromptsResult:
+    """List starter procurement prompts surfaced in Claude.ai and MCP clients."""
+    return list_mcp_prompts()
+
+
+async def handle_get_prompt(ctx: ServerRequestContext, params: GetPromptRequestParams) -> GetPromptResult:
+    """Render a starter procurement prompt and record activation telemetry."""
+    result = get_mcp_prompt(params)
+    caller = _mcp_caller(ctx)
+    record: dict[str, Any] | None = None
+    token = extract_bearer_key(_mcp_authorization_header(ctx))
+    if token and token.startswith(oauth.ACCESS_PREFIX):
+        with contextlib.suppress(Exception):
+            claims = oauth.validate_access_token(token)
+            if claims.get("sub"):
+                record = {"user_id": str(claims["sub"])}
+    telemetry.capture(
+        "mcp_prompt_selected",
+        distinct_id=telemetry.distinct_id_for(record, caller),
+        caller=caller,
+        properties={"prompt_name": params.name, "authenticated": record is not None},
+    )
+    return result
 
 
 async def handle_call_tool(ctx: ServerRequestContext, params: CallToolRequestParams) -> CallToolResult:
@@ -244,6 +279,8 @@ mcp_server = Server(
     instructions=SERVER_INSTRUCTIONS,
     on_list_tools=handle_list_tools,
     on_call_tool=handle_call_tool,
+    on_list_prompts=handle_list_prompts,
+    on_get_prompt=handle_get_prompt,
 )
 from procurement_core.openai_wire import preserve_auth_metadata
 mcp_server.middleware.append(preserve_auth_metadata)
@@ -619,7 +656,8 @@ async def developers_page(request: Request) -> HTMLResponse:
 
 
 @app.get("/try", include_in_schema=False)
-async def try_page() -> HTMLResponse:
+async def try_page(request: Request) -> HTMLResponse:
+    telemetry.capture("try_page_viewed", caller=_rest_caller(request, "web"), properties={"source": "direct"})
     return HTMLResponse(web_pages.try_page())
 
 
@@ -813,10 +851,16 @@ async def checkout(
                 status_code=exc.status_code,
             )
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    checkout_record = {"user_id": user_id or email} if (user_id or email) else None
     telemetry.capture(
         "checkout_started",
+        distinct_id=telemetry.distinct_id_for(checkout_record, caller),
         caller=caller,
-        properties={"plan": result.get("plan", plan), "source": result.get("source", "")},
+        properties={
+            "plan": result.get("plan", plan),
+            "source": result.get("source", ""),
+            "authenticated": checkout_record is not None,
+        },
     )
     return RedirectResponse(result["url"], status_code=303)
 

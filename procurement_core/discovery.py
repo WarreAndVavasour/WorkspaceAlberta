@@ -474,7 +474,7 @@ def build_mcp_server_card(base: str, *, version: str, tools: Iterable[Any]) -> d
         "capabilities": {
             "tools": True,
             "resources": False,
-            "prompts": False,
+            "prompts": True,
         },
         "keywords": [
             "government contracts",

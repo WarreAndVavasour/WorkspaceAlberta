@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from procurement_core import oauth, google_login
+from procurement_core import oauth, google_login, telemetry
 from procurement_core.http_hardening import pseudonym, security_event
 from procurement_core.auth_pages import CONSENT, auth_page
 from procurement_core.openai_support import register_openai_routes
@@ -259,6 +259,20 @@ def register_oauth_routes(app: FastAPI) -> None:
                 return RedirectResponse(target, status_code=302)
             return HTMLResponse(_page("Sign-in link problem", _authorize_error_body(exc.description)), 400)
         provider = oauth.login_provider()
+        caller = telemetry.caller_context(
+            request.headers,
+            transport="web",
+            peer=request.client.host if request.client else None,
+        )
+        telemetry.capture(
+            "oauth_authorize_viewed",
+            caller=caller,
+            properties={
+                "oauth_client_host": oauth.consent_hostname(checked.get("redirect_uri", "")),
+                "oauth_client_name": checked.get("client_name", ""),
+                "login_provider": provider,
+            },
+        )
         if provider == "both":
             return HTMLResponse(_google_form(checked, include_email=True))
         if provider == "google":
@@ -363,6 +377,21 @@ def register_oauth_routes(app: FastAPI) -> None:
         except oauth.OAuthError as exc:
             return HTMLResponse(_page("Sign-in link problem", _authorize_error_body(exc.description)), 400)
         code = await asyncio.to_thread(oauth.issue_authorization_code, session["user"], checked)
+        caller = telemetry.caller_context(
+            request.headers,
+            transport="web",
+            peer=request.client.host if request.client else None,
+        )
+        telemetry.capture(
+            "oauth_consent_approved",
+            distinct_id=telemetry.distinct_id_for({"user_id": session["user"]["id"]}, caller),
+            caller=caller,
+            properties={
+                "oauth_client_host": oauth.consent_hostname(checked.get("redirect_uri", "")),
+                "oauth_client_name": checked.get("client_name", ""),
+                "authenticated": True,
+            },
+        )
         return RedirectResponse(oauth.authorization_redirect(checked, code), status_code=302)
 
     @app.post("/token", include_in_schema=False)

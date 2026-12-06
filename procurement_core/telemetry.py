@@ -184,6 +184,7 @@ def capture(
         "distinct_id": distinct_id or "anonymous",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "properties": {
+            "$lib": "posthog-python",
             "environment": environment(),
             "server": "workspacealberta-procurement",
             # Person-less: counts and funnels without person records.
@@ -423,12 +424,18 @@ def _distinct_id(record: dict[str, Any] | None) -> str:
 
 def distinct_id_for(record: dict[str, Any] | None, caller: dict[str, Any] | None) -> str:
     """Signed-in callers keep their account id; anonymous MCP sessions get
-    ``anon:<mcp_session_id_hash>``; anything else is ``"anonymous"``."""
+    ``anon:<mcp_session_id_hash>``; anonymous web visitors get daily rotating
+    ``web:<web_visitor_hash>``; anything else is ``"anonymous"``."""
     signed_in = _distinct_id(record)
     if signed_in != "anonymous":
         return signed_in
     session_hash = (caller or {}).get("mcp_session_id_hash")
-    return f"anon:{session_hash}" if session_hash else "anonymous"
+    if session_hash:
+        return f"anon:{session_hash}"
+    visitor_hash = (caller or {}).get("web_visitor_hash")
+    if visitor_hash:
+        return f"web:{visitor_hash}"
+    return "anonymous"
 
 
 # ---------------------------------------------------------------------------
@@ -566,6 +573,17 @@ def session_hash(session_id: str | None) -> str:
     return hmac.new(_salt(), session_id.encode("utf-8", "replace"), hashlib.sha256).hexdigest()[:16]
 
 
+def web_visitor_hash(ip: str | None, user_agent: str | None, *, day: str | None = None) -> str:
+    """Daily rotating salted hash for anonymous web visitors; never raw IP or UA."""
+    clean_ip = (ip or "").strip()
+    clean_ua = (user_agent or "").strip()
+    if not clean_ip and not clean_ua:
+        return ""
+    utc_day = day or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    raw = f"web:{utc_day}:{clean_ip}:{clean_ua}".encode("utf-8", "replace")
+    return hmac.new(_salt(), raw, hashlib.sha256).hexdigest()[:16]
+
+
 def _parse_ip(value: str | None) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
     if not value:
         return None
@@ -617,7 +635,8 @@ def ua_family(user_agent: str | None, client_name: str | None = None) -> str:
         "bot", "crawler", "spider", "slurp", "scanner", "facebookexternalhit", "headlesschrome",
         "-probe", "prober", "probe/", "health-check", "health checker", "liveness",
         "indexer", "directory-check", "toolquorum-observer", "mcp-geo-measurement",
-        "sentineloracle", "mcplantern-check",
+        "sentineloracle", "mcplantern-check", "logicpacks-outcomes", "kitscout",
+        "mcp-index", "mcp-check", "boomboombridge",
     )):
         return "bot"
     if "claude" in text or "anthropic" in text:
@@ -631,6 +650,21 @@ def ua_family(user_agent: str | None, client_name: str | None = None) -> str:
     if not client_name and (user_agent or "").lower().startswith("mozilla/"):
         return "browser"
     return "other client"
+
+
+def is_probe_tool_name(tool_name: str | None) -> bool:
+    """True for synthetic tool names called by directory and security scanners."""
+    lowered = (tool_name or "").strip().lower()
+    if not lowered:
+        return False
+    return (
+        lowered.startswith("__")
+        or "nonexistent" in lowered
+        or "_probe" in lowered
+        or "probe_" in lowered
+        or "mcpcheckup" in lowered
+        or "verifymcp" in lowered
+    )
 
 
 def _internal_names() -> tuple[str, ...]:
@@ -714,8 +748,10 @@ def caller_context(
     name = client["client_name"]
     return {
         **client,
+        "transport": transport,
         "client_name": name or ("" if transport == "web" else "unknown"),
         "mcp_session_id_hash": session_hash(session_id) if transport == "mcp" else "",
+        "web_visitor_hash": web_visitor_hash(ip, user_agent) if transport == "web" else "",
         "user_agent": user_agent,
         "ua_family": ua_family(user_agent, "" if name == "rest" else name),
         "is_internal": is_internal(name, user_agent, ip),
@@ -728,12 +764,16 @@ def caller_properties(caller: dict[str, Any] | None) -> dict[str, Any]:
     """PostHog properties for a caller; ``{}`` when there is none."""
     if not caller:
         return {}
-    props = {
+    props: dict[str, Any] = {
         key: caller.get(key, "")
         for key in ("client_name", "client_version", "protocol_version", "mcp_session_id_hash",
                     "user_agent", "ua_family", "ip_source")
     }
     props["is_internal"] = bool(caller.get("is_internal"))
+    if caller.get("transport") == "web":
+        props["$lib"] = "web"
+        if caller.get("user_agent"):
+            props["$raw_user_agent"] = caller["user_agent"]
     if caller.get("ip"):
         props["$ip"] = caller["ip"]
     else:
@@ -747,6 +787,7 @@ def caller_properties(caller: dict[str, Any] | None) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 _STRIPPED_MCP_PAYLOAD_KEYS = ("$mcp_parameters", "$mcp_response")
+_SUPPRESSED_EXCEPTION_ERROR_TYPES = frozenset({"unknown_tool", "validation", "permission"})
 
 _INTENT_LABELS: dict[str, str] = {
     "get_server_guide": "Read workspaceAlberta server guide and capabilities",
@@ -995,6 +1036,16 @@ def _before_send_mcp_event(capture_event: dict[str, Any]) -> dict[str, Any] | No
         resolved_distinct_id = props.pop("_wa_distinct_id", None)
         if isinstance(resolved_distinct_id, str) and resolved_distinct_id:
             capture_event["distinct_id"] = resolved_distinct_id
+        if capture_event.get("event") == "$exception":
+            tool_name = str(props.get("$mcp_tool_name") or props.get("$mcp_resource_name") or "")
+            err_type = str(props.get("$mcp_error_type") or "")
+            if (
+                props.get("is_internal")
+                or props.get("ua_family") == "bot"
+                or is_probe_tool_name(tool_name)
+                or err_type in _SUPPRESSED_EXCEPTION_ERROR_TYPES
+            ):
+                return None
     return capture_event
 
 
@@ -1178,10 +1229,12 @@ def _drain() -> None:
 
 def _post(payload: dict[str, Any]) -> None:
     body = json.dumps({"api_key": api_key(), **payload}).encode("utf-8")
+    props = payload.get("properties") if isinstance(payload.get("properties"), dict) else {}
+    ua_header = _clean(props.get("$raw_user_agent"), MAX_USER_AGENT) or "posthog-python/1.0"
     request = Request(
         f"{host()}/capture/",
         data=body,
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "User-Agent": ua_header},
         method="POST",
     )
     with urlopen(request, timeout=POST_TIMEOUT_SECONDS) as response:

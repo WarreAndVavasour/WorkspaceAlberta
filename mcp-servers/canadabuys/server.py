@@ -19,7 +19,16 @@ from pathlib import Path
 
 from mcp.server import Server, ServerRequestContext
 from mcp.server.stdio import stdio_server
-from mcp.types import CallToolRequestParams, CallToolResult, ListToolsResult, TextContent, Tool
+from mcp.types import (
+    CallToolRequestParams,
+    CallToolResult,
+    GetPromptRequestParams,
+    GetPromptResult,
+    ListPromptsResult,
+    ListToolsResult,
+    TextContent,
+    Tool,
+)
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
@@ -28,6 +37,7 @@ if str(ROOT_DIR) not in sys.path:
 from procurement_core.service import call_tool_text_and_structured, is_tool_error_text, mcp_text_blocks  # noqa: E402
 from mcp_tools import get_mcp_tools  # noqa: E402
 from procurement_core.agent_contract import SERVER_INSTRUCTIONS  # noqa: E402
+from procurement_core.mcp_prompts import get_mcp_prompt, list_mcp_prompts  # noqa: E402
 
 
 # Stdio-only tools. They read this machine's filesystem, so they are never
@@ -70,6 +80,16 @@ async def handle_list_tools(ctx: ServerRequestContext, params) -> ListToolsResul
     return ListToolsResult(tools=[*get_mcp_tools(), *LOCAL_TOOLS])
 
 
+async def handle_list_prompts(ctx: ServerRequestContext, params) -> ListPromptsResult:
+    """List starter procurement prompts."""
+    return list_mcp_prompts()
+
+
+async def handle_get_prompt(ctx: ServerRequestContext, params: GetPromptRequestParams) -> GetPromptResult:
+    """Render a starter procurement prompt."""
+    return get_mcp_prompt(params)
+
+
 async def call_local_bid_room(arguments: dict) -> CallToolResult:
     import asyncio
     from procurement_core.local_bid_room import LocalBidRoomError, process_local_bid_room_artifact
@@ -108,6 +128,8 @@ server = Server(
     instructions=SERVER_INSTRUCTIONS,
     on_list_tools=handle_list_tools,
     on_call_tool=handle_call_tool,
+    on_list_prompts=handle_list_prompts,
+    on_get_prompt=handle_get_prompt,
 )
 
 

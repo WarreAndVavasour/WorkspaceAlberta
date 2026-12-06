@@ -397,6 +397,10 @@ class HttpOAuthTest(unittest.TestCase):
             data={"login_id": login_id, "code": match.group(1)},
         )
         self.assertEqual(verified.status_code, 200)
+        self.assertIn(
+            "Find open Alberta and federal government contracts matching my business",
+            verified.text,
+        )
         consent_id = re.search(r'name="consent_id" value="([^"]+)"', verified.text).group(1)
         approved = self.client.post(
             "/authorize/consent",
